@@ -2122,7 +2122,7 @@ class AgentLoop:
                     [dict(message) for message in agent.messages[turn_message_start:]],
                 )
             else:
-                if event_sink is not None:
+                if event_sink is not None and canonical_run is None:
                     event_sink.error(str(target_exc))
                 raise
 
@@ -2219,6 +2219,18 @@ class AgentLoop:
                 )
                 if decision.recovery_prompt:
                     response_text = decision.recovery_prompt
+            elif recovery_turns:
+                if result.stop_reason == "limit_turns":
+                    metadata["stopped"] = "iteration_limit"
+                elif metadata.get("stopped") == "iteration_limit":
+                    if response_text:
+                        metadata.pop("stopped")
+                    else:
+                        response_text = empty_assistant_user_message(locale)
+                        turn_context.final_response = response_text
+                        if event_sink is not None or self.stream_delta_callback:
+                            emit_phase("answering")
+                            emit_text_delta(response_text)
             harness_state.final_response = response_text
         active_harness = _resolve_active_harness()
         if active_harness is not None:
